@@ -30,7 +30,7 @@ immune_wt_infected_all <- prepUmapSeuratObj(immune_wt_infected_all, nDims = 20,
 DimPlot(immune_wt_infected_all, reduction = 'wt.immune.infected.umap', label = TRUE)
 DimPlot(immune_wt_infected_all, reduction = 'wt.immune.infected.umap', label = TRUE, group.by = 'scDblFinderLabel')
 
-false_macrophages_toremove <- colnames(subset(immune_wt_infected_all, seurat_clusters == 8))
+false_macs_to_remove <- colnames(subset(immune_wt_infected_all, seurat_clusters == 8))
 
 ParseSeuratObj_int <- subset(ParseSeuratObj_int, cells = false_macs_to_remove, invert = TRUE)
 
@@ -81,6 +81,31 @@ barDat %>% ggplot(aes(x = Treatment, y = prop, fill = manualAnnotation))+
   theme(text = element_text(size = 23))+
   scale_fill_manual(values = umap_color_list)+
   guides(fill=guide_legend(title="Cell Type"))
+
+#Porportions of WT cerebrum cells at each timepoint
+wt_cerebrum <-  subset(ParseSeuratObj_int, Treatment %in% c('PBS', 'rLGTV') & Organ == 'Cerebrum' & 
+                              Genotype == 'WT')
+
+barDat_time <- wt_cerebrum[[]] %>% dplyr::group_by(Timepoint, Treatment, manualAnnotation) %>% 
+  dplyr::summarise(total = n()) %>% dplyr::mutate(prop = total/sum(total)) %>% 
+  arrange(desc(total)) 
+
+barDat_time$manualAnnotation <- factor(barDat_time$manualAnnotation, 
+                                            levels = c('Astrocytes', 'Choroid Plexus', 'Endothelial',
+                                                       'Ependymal', 'Immature Neurons', 'Microglia', 'Muscle cells',
+                                                       'Neurons', 'Oligodendrocytes', 'Pericytes', 'B Cells',
+                                                       'Granulocytes', 'Macrophage/Monocytes', 'Nk cells', 'T cells',
+                                                       'unknown'))
+
+ggplot(barDat_time, aes(x = Timepoint, y = prop, fill = manualAnnotation))+
+  geom_bar(stat = 'identity', position = 'stack')+
+  facet_grid(~Treatment, scales = 'free_x') +
+  scale_fill_manual(values = umap_color_list)+
+  theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank(),
+        panel.background = element_blank(), axis.line = element_line(colour = "black"),
+        axis.text = element_text(size = 16))+
+  xlab('')+
+  ylab('')
 
 #Dotplot of cell marker gene expression for known cell types
 wt_cerebrum_day5_lgtv <- subset(wt_cerebrum_day5, manualAnnotation != 'unknown' &  Treatment == 'rLGTV')
@@ -191,5 +216,15 @@ immune_wt_mock <- prepUmapSeuratObj(immune_wt_mock, nDims = 20, reductionName = 
 DimPlot(immune_wt_mock, reduction = 'wt.immune.mock.umap', group.by = 'manualAnnotation',
         cols = c("#F08C3A", "#292270", "#6DC3F8", "#8a0000" ))+
   ggtitle('Day 5 + pbs immune mock')
+
+#TSPO dotplot to compare cell type expression levels
+wt_cerebrum_day5 <- subset(wt_cerebrum_day5, manualAnnotation != 'unknown')
+create_dot_plot(dat = wt_cerebrum_day5, gene = 'Tspo', main_title = 'Tspo', x_var = 'treatment',
+                combine_pbs = TRUE, flip_coords = TRUE)
+
+#Feature plot example
+FeaturePlot(immune_wt_mock, features = 'Tspo', reduction = 'wt.immune.mock.umap')
+FeaturePlot(immune_wt_infected, features = 'Tspo', reduction = 'wt.immune.infected.umap')
+
 
 

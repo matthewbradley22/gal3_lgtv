@@ -1,6 +1,9 @@
 library(Seurat)
 library(tibble)
 library(UCell)
+library(ggplot2)
+library(rstatix)
+library(gprofiler2)
 source('./langatFunctions.R')
 
 #Load data
@@ -157,7 +160,6 @@ ggplot(macrophages_wt_infected[[]], aes (x = M1_signature_UCell, y = Il4_alt_sig
   theme_classic() +
   xlab('M1 Signature')+
   ylab('M2 Signature')+
-  xlim(c(0,0.4))+
   ylim(c(0,0.38))+
   scale_colour_manual(values =c("#292270","#166DF0", "#6DC3F8"))
 
@@ -165,7 +167,106 @@ ggplot(macrophages_wt_infected[[]], aes (x = M1_signature_UCell, y = Il4_alt_sig
 #### Pathway Enrichment Analysis (ORA) ####
 # - - - - - - - - - - - - - - - - - - - - - 
 
+#Set gprofiler database version for consistent results 
+gprofiler2::set_base_url('https://biit.cs.ut.ee/gprofiler_archive3/e113_eg59_p19/')
 
+#Genes upregulated at day 5
+day5_up_markers <- dplyr::filter(macro_markers, (avg_log2FC) > 1 & p_val_adj < 0.01)
+
+#Genes downregulated at day 5
+day5_down_markers <- dplyr::filter(macro_markers, (avg_log2FC) < -1 & p_val_adj < 0.01)
+
+#Run pathway enrichment analyses by timepoint
+#Upregulated pathways at day 5
+day5_paths <- gprofiler2::gost(query = rownames(day5_up_markers), organism = 'mmusculus', evcodes = TRUE, 
+                               sources = c('GO:BP', 'GO:CC', 'GO:MF', 'KEGG'))
+day5_up_paths <- day5_paths$result[c('p_value', 'term_size', 'intersection_size', 'source', 'term_name')]
+day5_up_paths$cluster = 'Day 5'
+
+#Downregulated pathways at day 5
+day_5_down_paths <- gprofiler2::gost(query = rownames(day5_down_markers), organism = 'mmusculus', 
+                                     evcodes = TRUE, sources = c('GO:BP', 'GO:CC', 'GO:MF', 'KEGG'))
+day_5_down_paths <- day_5_down_paths$result[c('p_value', 'term_size', 'intersection_size', 'source', 'term_name')]
+day_5_down_paths$cluster = 'Day 3/4'
+
+#Pathway visualizations
+
+#Day 5 down GO:BP (Fig S6A)
+day_5_down_paths_head <- day_5_down_paths %>% 
+  dplyr::arrange(p_value) %>% dplyr::filter(source %in% c('GO:BP')) %>% head(n = 10)
+day_5_down_paths_head$term_name = factor(day_5_down_paths_head$term_name, levels = rev(day_5_down_paths_head$term_name))
+
+ggplot(day_5_down_paths_head, aes(x = -log10(p_value), y = term_name, fill = -log10(p_value)))+
+  geom_bar(stat = 'identity', width = 0.5, color = 'black')+
+  theme(axis.line = element_line(colour = "black"),
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        panel.border = element_blank(),
+        panel.background = element_blank(),
+        axis.text.y = element_text(size = 11),
+        plot.title = element_text(hjust = 0, size = 18))+
+  guides(fill="none")+
+  #geom_vline(xintercept = -log10(0.01), color = 'orange', linetype = 'dashed', linewidth = 1.1)+
+  ylab('')+
+  xlab('-log10 p-value')+
+  ggtitle('Day 3/4 paths')
+
+#Day 5 down KEGG (Fig. S6C)
+day_5_down_paths_head_kegg <- day_5_down_paths %>% dplyr::arrange(p_value) %>% dplyr::filter(source == 'KEGG') %>% head(n = 10)
+day_5_down_paths_head_kegg$term_name = factor(day_5_down_paths_head_kegg$term_name, levels = rev(day_5_down_paths_head_kegg$term_name))
+
+ggplot(day_5_down_paths_head_kegg, aes(x = -log10(p_value), y = term_name, fill = -log10(p_value)))+
+  geom_bar(stat = 'identity', width = 0.5, color = 'black')+
+  theme(axis.line = element_line(colour = "black"),
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        panel.border = element_blank(),
+        panel.background = element_blank(),
+        axis.text.y = element_text(size = 11),
+        plot.title = element_text(hjust = 1, size = 18))+
+  guides(fill="none")+
+  #geom_vline(xintercept = -log10(0.01), color = 'orange', linetype = 'dashed', linewidth = 1.1)+
+  ylab('')+
+  xlab('-log10 p-value')+
+  ggtitle('Day 3/4 KEGG paths')
+
+#Day 5 up GO:BP (Fig. S6B)
+day_5_up_paths_gobp_head <- day5_up_paths %>% dplyr::arrange(p_value) %>% dplyr::filter(source == 'GO:BP') %>%  head(n = 10)
+day_5_up_paths_gobp_head$term_name = factor(day_5_up_paths_gobp_head$term_name, levels = rev(day_5_up_paths_gobp_head$term_name))
+
+ggplot(day_5_up_paths_gobp_head, aes(x = -log10(p_value), y = term_name, fill = -log10(p_value)))+
+  geom_bar(stat = 'identity', width = 0.5, color = 'black')+
+  theme(axis.line = element_line(colour = "black"),
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        panel.border = element_blank(),
+        panel.background = element_blank(),
+        axis.text.y = element_text(size = 11),
+        plot.title = element_text(hjust = 0, size = 18))+
+  guides(fill="none")+
+  #geom_vline(xintercept = -log10(0.01), color = 'orange', linetype = 'dashed')+
+  ylab('')+
+  xlab('-log10 p-value')+
+  ggtitle('Day 5 paths')
+
+#Day 5 up KEGG (Fig. S6D)
+day_5_up_paths_head_kegg <- day5_up_paths %>% dplyr::arrange(p_value) %>% dplyr::filter(source == 'KEGG') %>%  head(n = 10)
+day_5_up_paths_head_kegg$term_name = factor(day_5_up_paths_head_kegg$term_name, levels = rev(day_5_up_paths_head_kegg$term_name))
+
+ggplot(day_5_up_paths_head_kegg, aes(x = -log10(p_value), y = term_name, fill = -log10(p_value)))+
+  geom_bar(stat = 'identity', width = 0.5, color = 'black')+
+  theme(axis.line = element_line(colour = "black"),
+        panel.grid.major = element_blank(),
+        panel.grid.minor = element_blank(),
+        panel.border = element_blank(),
+        panel.background = element_blank(),
+        axis.text.y = element_text(size = 11),
+        plot.title = element_text(hjust = 1, size = 18))+
+  guides(fill="none")+
+  #geom_vline(xintercept = -log10(0.01), color = 'orange', linetype = 'dashed', linewidth = 1.1)+
+  ylab('')+
+  xlab('-log10 p-value')+
+  ggtitle('Day 5 paths')
 
 
 

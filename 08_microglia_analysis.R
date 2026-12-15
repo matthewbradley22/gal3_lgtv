@@ -160,4 +160,193 @@ DimPlot(
   ylab("UMAP2") +
   xlab("UMAP1")
 
+#Proportion of each cluster by timepoint (only infected cells)
+#Fig 9D
+microglia_infected <- subset(wt_cerebrum_microglia, Treatment == "rLGTV")
 
+table(
+  microglia_infected$Timepoint,
+  microglia_infected$custom_clusters
+) %>%
+  as.data.frame() %>%
+  dplyr::group_by(Var1) %>%
+  dplyr::mutate(freq_props = Freq /
+                  sum(Freq)) %>%
+  ggplot(aes(x = Var1, y = freq_props, fill = Var2)) +
+  geom_bar(
+    stat = "identity",
+    position = "stack",
+    width = 0.6
+  ) +
+  theme_classic() +
+  theme(
+    axis.text.x = element_text(size = 22),
+    axis.text.y = element_text(size = 22),
+    axis.title = element_text(size = 22),
+    plot.title = element_text(size = 22)
+  ) +
+  scale_fill_manual(values = c(
+    "#A4CE05",
+    "#EDCF53",
+    "#F78E93",
+    "#CE3B42",
+    "#8A0100"
+  )) +
+  xlab("") +
+  ggtitle("") +
+  ylab("Proportion of cells")
+
+# - - - - - - - - - - - - - - - - - - - - 
+#### Differentially expressed genes ####
+# - - - - - - - - - - - - - - - - - - - - 
+
+#Combine all mocks into one cluster for deg analysis
+wt_cerebrum_microglia$clusters_with_mock <- dplyr::case_when(
+  wt_cerebrum_microglia$custom_clusters %in% c(0, 1, 2) ~ "mock",
+  .default = as.character(wt_cerebrum_microglia$custom_clusters)
+)
+
+wt_cerebrum_microglia$clusters_with_mock <- factor(wt_cerebrum_microglia$clusters_with_mock, 
+                                                   levels = c('mock', '3', '4', '5'))
+
+all_clust_markers <- FindAllMarkers(
+                                wt_cerebrum_microglia,
+                                group.by = "clusters_with_mock",
+                                test.use = "MAST",
+                                only.pos = TRUE)
+
+#Get top DEGs for each group
+top_inf_clust_genes <- all_clust_markers %>%
+  dplyr::group_by(cluster) %>%
+  dplyr::slice_head(n = 10) %>%
+  dplyr::mutate(cluster = factor(cluster, levels = c("mock", '3', '4', '5'))) %>%
+  dplyr::arrange(cluster) %>%
+  dplyr::pull(gene)
+
+#Get expression levels of top DEGs
+top_gene_dot_dat <- DotPlot(
+  wt_cerebrum_microglia,
+  features = unique(top_inf_clust_genes),
+  group.by = "clusters_with_mock",
+  scale = FALSE
+)$data
+
+#Custom gene order for plotting
+gene_order <- c(
+  "Fcrls", "Abca9","P3h2",
+  "Selenop","Csmd3","St6gal1",
+  "Plxna4","Vsir","Jun",
+  "Hpgds", "Diaph3","Top2a",
+  "Cep128","Smc2","Mki67",
+  "Rad51b","Ezh2","Kif15",
+  "Cit","Smc4","Ifit2",
+  "Ifi204","Rnf213","Herc6",
+  "Trim30a","Pik3ap1","Sp100",
+  "Ddx60","Parp14", "Stat2",
+  "Lilrb4a",  "Ccl5", "Gm49339",
+  "Il12b", "Fmnl2","Aoah", "Il1rn",
+  "Cd40","Acod1","Fth1"
+)
+
+#Fig 9E - DEG heatmap
+top_gene_dot_dat %>%
+  dplyr::mutate(features.plot = factor(features.plot, levels = rev(gene_order))) %>%
+  dplyr::mutate(id = factor(id, levels = c("mock", "3", "4", "5", "6"))) %>%
+  ggplot(aes(x = id, y = features.plot, fill = avg.exp.scaled)) +
+  geom_tile() +
+  theme_classic() +
+  scale_fill_gradientn(
+    colours = c("#F03C0C", "#F57456", "#FFB975", "white"),
+    values = c(1.0, 0.7, 0.4, 0)
+  ) +
+  ylab("") +
+  xlab("cluster") +
+  theme(axis.text = element_text(size = 16))
+
+# - - - - - - - - - - - - - - - - 
+#### Pathway analysis (ORA) ####
+# - - - - - - - - - - - - - - - - 
+
+#Get degs of each infected group vs mock
+infected_clust_markers <- lapply(levels(wt_cerebrum_microglia$clusters_with_mock)[2:4], 
+                            FUN = function(x){
+                              print(paste("starting", x))
+                              
+                              #Find markers of each infected cluster vs each mock cluster
+                              cur_markers <- FindMarkers(
+                                wt_cerebrum_microglia,
+                                group.by = "clusters_with_mock",
+                                ident.1 = x, 
+                                ident.2 = 'mock',
+                                test.use = "MAST",
+                                only.pos = TRUE)
+                              
+                              #Label clusters
+                              cur_markers$cluster = paste('cluster', x, sep = ' ')
+                              
+                              #Add gene column
+                              cur_markers_w_gene <- cur_markers  %>% 
+                                rownames_to_column(var = 'gene') 
+                              
+                              cur_markers_w_gene
+                            })
+
+names(infected_clust_markers) = paste0('cluster', 3:5)
+
+infected_clust_markers_df <- do.call(rbind, infected_clust_markers)
+
+#Look at pathways upregulated in each infected cluster
+
+infected_cluster_paths <- lapply(unique(infected_clust_markers_df$cluster), FUN = function(x){
+    cur_genes <- dplyr::filter(infected_clust_markers_df, 
+                               cluster == x &
+                                 p_val_adj < 0.01 &
+                                 avg_log2FC > 1)
+    
+    cur_paths = gprofiler2::gost(cur_genes$gene,
+      organism = "mmusculus",
+      evcodes = TRUE,
+      sources = c("GO:BP", "KEGG", "GO:CC", "GO:MP")
+    )
+    
+    return(cur_paths)
+})
+
+names(infected_cluster_paths) <- unique(infected_clust_markers_df$cluster)
+
+#Get same pathways in each comparison to plot together and compare
+paths_to_plot <- lapply(
+  names(infected_cluster_paths),
+  FUN = function(x) {
+    cur_dat <- infected_cluster_paths[[x]]$result
+    relevant_paths <- cur_dat[cur_dat$term_name %in% c(
+      "response to stress",
+      "innate immune response",
+      "cell cycle process",
+      "chromosome segregation",
+      "immune system process",
+      "defense response"
+    ), ]
+    paths_to_return <- relevant_paths[, c("term_name", "p_value")]
+    paths_to_return$id = x
+    paths_to_return
+  }
+)
+
+#Fig 9F bar plot
+do.call(rbind, paths_to_plot) %>%
+  add_row(id = "cluster 4", 
+          term_name = "chromosome segregation",
+          p_value = 1) %>%
+  add_row(id = "cluster 5",
+          term_name = "chromosome segregation",
+          p_value = 1) %>%
+  dplyr::mutate(id = factor(id, levels = rev(c(
+    paste0("cluster ", 3:5))))) %>%
+  ggplot(aes(x = -log10(p_value), y = term_name, fill = id)) +
+  geom_bar(stat = "identity", position = "dodge", color = "black") +
+  theme_classic() +
+  scale_fill_manual(values = c("#8A0100", "#CE3B42", "#F78E93")) +
+  theme(axis.text = element_text(size = 16)) +
+  guides(fill = guide_legend(reverse = TRUE)) +
+  ylab("")

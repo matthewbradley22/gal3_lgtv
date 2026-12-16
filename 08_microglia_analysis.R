@@ -1,5 +1,6 @@
 library(Seurat)
 library(ggplot2)
+library(UCell)
 source('./langatFunctions.R')
 
 #Load data
@@ -350,3 +351,133 @@ do.call(rbind, paths_to_plot) %>%
   theme(axis.text = element_text(size = 16)) +
   guides(fill = guide_legend(reverse = TRUE)) +
   ylab("")
+
+# - - - - - - - - - - - - - - - - - - 
+#### F480 expression over time ####
+# - - - - - - - - - - - - - - - - - - 
+
+#Look at f480 changes over time in microglia
+#Fig 9G
+DotPlot(
+  wt_cerebrum_microglia,
+  features = "Adgre1",
+  group.by = "custom_clusters",
+  scale = FALSE
+)$data %>%
+  dplyr::mutate(id = factor(id, levels = c("0", "1", "2", "3", "4", "5"))) %>%
+  ggplot(aes(
+    x = id,
+    y = features.plot,
+    fill = avg.exp.scaled,
+    size = pct.exp
+  )) +
+  geom_point(pch = 21) +
+  theme_classic() +
+  scale_fill_gradientn(
+    colours = c("white", "#FFD991", "#FF7530", "#FF4024"),
+    values = c(0, 0.3, 0.6, 1), limits = c(0,1.3)
+  ) +
+  ggtitle("F4/80")
+
+# - - - - - - - - - - - - - - - - - 
+#### Microglia gene set scores ####
+# - - - - - - - - - - - - - - - - - 
+
+#Gene sets from https://www.nature.com/articles/s41590-026-02472-z
+
+#Phagocytosis
+phagocytosis <- c("Apoe", "Axl", "C3ar1", "Cd9",
+                  "Cd63", "Cd68", "Lgals3", "Myo1e", "Spp1",
+                  "Trem2", "Tyrobp")
+
+#Assign each cell a phagocytosis score
+wt_cerebrum_microglia <- AddModuleScore_UCell(
+  wt_cerebrum_microglia, 
+  features = list("phagocytosis" = phagocytosis),
+  maxRank = 1200,
+  name = NULL)
+
+#Get phagocytosis data from each cluster
+phago_vln_dat <- VlnPlot(
+  object = wt_cerebrum_microglia,
+  features = "phagocytosis",
+  group.by = "custom_clusters",
+  pt.size = 0
+)$data
+
+#Fig 9H - Phagocytosis violin plot
+ggplot(phago_vln_dat, aes(x = ident, y = phagocytosis)) +
+  geom_violin(aes(fill = ident), scale = "width") +
+  geom_boxplot(
+    width = 0.2,
+    color = "black",
+    alpha = 0,
+    outlier.shape = NA
+  ) +
+  theme_classic() +
+  ggtitle("phagocytosis") +
+  theme(plot.title = element_text(size = 15, face = "bold")) +
+  scale_fill_manual(values = c(
+    "#6B9973",
+    "#A4CE05",
+    "#EDCF53",
+    "#F78E93",
+    "#CE3B42",
+    "#8A0100"
+  )) +
+  # ylim(-0.01, 0.6)+
+  xlab("") +
+  ylab("")
+
+#Inflammation associated gene list from 
+#https://link.springer.com/article/10.15252/embr.201846171#Sec2 
+# supplemental dataset 1
+
+#441 genes long
+IAM_gene_list <- read.csv("~/Documents/ÖverbyLab/data/gal3/IAM_gene_list.csv", header=FALSE)
+IAM_genes <- IAM_gene_list$V1
+
+#Give each cell an inflammatory associated score
+wt_cerebrum_microglia <- AddModuleScore_UCell(
+  wt_cerebrum_microglia,
+  features = list("inflammatory_score" = IAM_genes),
+  maxRank = 1200,
+  name = NULL
+)
+
+#Get inflammatory score data from each cluster
+iam_vln_dot <- VlnPlot(
+  object = wt_cerebrum_microglia,
+  features = "inflammatory_score",
+  group.by = "custom_clusters",
+  pt.size = 0
+)$data
+
+#Fig 9I - IAM score violin plot
+ggplot(iam_vln_dot, aes(x = ident, y = inflammatory_score)) +
+  geom_violin(aes(fill = ident), scale = "width") +
+  geom_boxplot(
+    width = 0.2,
+    color = "black",
+    alpha = 0,
+    outlier.shape = NA
+  ) +
+  theme_classic() +
+  ggtitle("inflammatory score") +
+  theme(plot.title = element_text(size = 15, face = "bold")) +
+  scale_fill_manual(values = c(
+    "#6B9973",
+    "#A4CE05",
+    "#EDCF53",
+    "#F78E93",
+    "#CE3B42",
+    "#8A0100"
+  )) +
+  ylim(-0.01, 0.3) +
+  xlab("") +
+  ylab("")
+
+
+
+
+

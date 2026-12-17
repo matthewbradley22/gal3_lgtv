@@ -50,7 +50,7 @@ wt_cerebrum_resident_inf <- subset(wt_cerebrum,
                                      Treatment == "rLGTV"
 )
 
-#Fig 9A - resident cell proportions
+#Fig. 9A - resident cell proportions
 table(wt_cerebrum_resident_mock$manualAnnotation) %>% # can include wt_cerebrum_resident_mock$Timepoint to split by time
   as.data.frame() %>%
   dplyr::mutate(freq_props = Freq / sum(Freq)) %>%
@@ -120,7 +120,7 @@ wt_cerebrum_microglia$time_by_treatment <- paste(
   wt_cerebrum_microglia$Timepoint
 )
 
-#Fig 9B - microglia UMAP by treatment and time
+#Fig. 9B - microglia UMAP by treatment and time
 DimPlot(wt_cerebrum_microglia,
         reduction = "micro.umap",
         label = FALSE,
@@ -141,7 +141,7 @@ wt_cerebrum_microglia$custom_clusters <- dplyr::case_when(
   .default = wt_cerebrum_microglia$seurat_clusters
 )
 
-#Fig 9C - UMAP by cluster
+#Fig. 9C - UMAP by cluster
 DimPlot(
   wt_cerebrum_microglia,
   reduction = "micro.umap",
@@ -162,7 +162,7 @@ DimPlot(
   xlab("UMAP1")
 
 #Proportion of each cluster by timepoint (only infected cells)
-#Fig 9D
+#Fig. 9D
 microglia_infected <- subset(wt_cerebrum_microglia, Treatment == "rLGTV")
 
 table(
@@ -249,7 +249,7 @@ gene_order <- c(
   "Cd40","Acod1","Fth1"
 )
 
-#Fig 9E - DEG heatmap
+#Fig. 9E - DEG heatmap
 top_gene_dot_dat %>%
   dplyr::mutate(features.plot = factor(features.plot, levels = rev(gene_order))) %>%
   dplyr::mutate(id = factor(id, levels = c("mock", "3", "4", "5", "6"))) %>%
@@ -334,7 +334,7 @@ paths_to_plot <- lapply(
   }
 )
 
-#Fig 9F bar plot
+#Fig. 9F bar plot
 do.call(rbind, paths_to_plot) %>%
   add_row(id = "cluster 4", 
           term_name = "chromosome segregation",
@@ -357,7 +357,7 @@ do.call(rbind, paths_to_plot) %>%
 # - - - - - - - - - - - - - - - - - - 
 
 #Look at f480 changes over time in microglia
-#Fig 9G
+#Fig. 9G
 DotPlot(
   wt_cerebrum_microglia,
   features = "Adgre1",
@@ -405,7 +405,7 @@ phago_vln_dat <- VlnPlot(
   pt.size = 0
 )$data
 
-#Fig 9H - Phagocytosis violin plot
+#Fig. 9H - Phagocytosis violin plot
 ggplot(phago_vln_dat, aes(x = ident, y = phagocytosis)) +
   geom_violin(aes(fill = ident), scale = "width") +
   geom_boxplot(
@@ -453,7 +453,7 @@ iam_vln_dot <- VlnPlot(
   pt.size = 0
 )$data
 
-#Fig 9I - IAM score violin plot
+#Fig. 9I - IAM score violin plot
 ggplot(iam_vln_dot, aes(x = ident, y = inflammatory_score)) +
   geom_violin(aes(fill = ident), scale = "width") +
   geom_boxplot(
@@ -477,7 +477,541 @@ ggplot(iam_vln_dot, aes(x = ident, y = inflammatory_score)) +
   xlab("") +
   ylab("")
 
+#Virus associated gene list from 
+#https://link.springer.com/article/10.1186/s12974-025-03471-x#Sec27
+# Import gene lists from supplemental table 3 (last excel sheet in supp)
 
+subcluster_gene_list <- read.csv("~/Documents/ÖverbyLab/scPlots/galectin3_proj/microglia/vam_gene_list.csv")
+vam_genes <- subcluster_gene_list[subcluster_gene_list$celltype == "Microglia" &
+                                    subcluster_gene_list$cluster == 14, ]$gene
+
+#Violin plot using all genes (should be 464 genes)
+wt_cerebrum_microglia <- AddModuleScore_UCell(
+  wt_cerebrum_microglia,
+  features = list("vam" = vam_genes),
+  maxRank = 1200,
+  name = NULL
+)
+
+vam_vln_dat <- VlnPlot(
+  object = wt_cerebrum_microglia,
+  features = 'vam',
+  group.by = "custom_clusters",
+  pt.size = 0
+)$data
+
+#Fig. 9J - VAM violin plot
+ggplot(vam_vln_dat, aes(x = ident, y = vam)) +
+  geom_violin(aes(fill = ident), scale = "width") +
+  geom_boxplot(
+    width = 0.2,
+    color = "black",
+    alpha = 0,
+    outlier.shape = NA
+  ) +
+  theme_classic() +
+  ggtitle("VAM") +
+  theme(plot.title = element_text(size = 15, face = "bold")) +
+  scale_fill_manual(values = c(
+    "#6B9973",
+    "#A4CE05",
+    "#EDCF53",
+    "#F78E93",
+    "#CE3B42",
+    "#8A0100"
+  )) +
+  ylim(-0.01, 0.45) +
+  xlab("") +
+  ylab("")
+
+#Cytokine production score
+cyto_production <- c("Ccl2", "Cxcl10", "Il10", "Il1b", "Nfkbia", "Tnf")
+
+wt_cerebrum_microglia <- AddModuleScore_UCell(wt_cerebrum_microglia,
+                                              features = list("cytokine_production" = cyto_production),
+                                              maxRank = 1200,
+                                              name = NULL)
+
+cyto_vln_dat <- VlnPlot(
+  object = wt_cerebrum_microglia,
+  features = "cytokine_production",
+  group.by = "custom_clusters",
+  pt.size = 0
+)$data
+
+#Fig. 9K - cytokine production violin plot
+ggplot(cyto_vln_dat, aes(x = ident, y = cytokine_production)) +
+  geom_violin(aes(fill = ident), scale = "width") +
+  #geom_boxplot(width=0.2, color="black", alpha = 0, outlier.shape = NA)+
+  theme_classic() +
+  ggtitle("cytokine production") +
+  theme(plot.title = element_text(size = 15, face = "bold")) +
+  scale_fill_manual(values = c(
+    "#6B9973",
+    "#A4CE05",
+    "#EDCF53",
+    "#F78E93",
+    "#CE3B42",
+    "#8A0100"
+  )) +
+  ylim(-0.01, 0.95) +
+  xlab("") +
+  ylab("") 
+
+#Antigen presentation score
+antigen_pres <- c("B2m", "H2-D1", "H2-Aa",
+  "H2-Ab1", "H2-DMa", "H2-Eb1",
+  "H2-K1", "Nlrc5")
+
+wt_cerebrum_microglia <- AddModuleScore_UCell(
+  wt_cerebrum_microglia,
+  features = list("antigen_presentation" = antigen_pres),
+  maxRank = 1200,
+  name = NULL
+)
+
+antigen_pres_dat <- VlnPlot(
+  object = wt_cerebrum_microglia,
+  features = "antigen_presentation",
+  group.by = "custom_clusters",
+  pt.size = 0
+)$data
+
+#Fig. 9L - antigen presentation violin plot
+ggplot(antigen_pres_dat, aes(x = ident, y = antigen_presentation)) +
+  geom_violin(aes(fill = ident), scale = "width") +
+  geom_boxplot(
+    width = 0.2,
+    color = "black",
+    alpha = 0,
+    outlier.shape = NA
+  ) +
+  theme_classic() +
+  ggtitle("antigen presentation") +
+  theme(plot.title = element_text(size = 15, face = "bold")) +
+  scale_fill_manual(values = c(
+    "#6B9973",
+    "#A4CE05",
+    "#EDCF53",
+    "#F78E93",
+    "#CE3B42",
+    "#8A0100"
+  )) +
+  ylim(-0.01, 0.6) +
+  xlab("") +
+  ylab("")
+
+#Proliferation scores
+proliferation <- c("Birc5", "Brip1", "Mcm5", "Mki67", "Rad51b", "Top2a")
+
+wt_cerebrum_microglia <- AddModuleScore_UCell(
+  wt_cerebrum_microglia,
+  features = list("proliferation" = proliferation),
+  maxRank = 1200,
+  name = NULL
+)
+
+prolif_dat <- VlnPlot(
+  object = wt_cerebrum_microglia,
+  features = "proliferation",
+  group.by = "custom_clusters",
+  pt.size = 0
+)$data
+
+#Fig. 9M - proliferation score violin plots
+ggplot(prolif_dat, aes(x = ident, y = proliferation)) +
+  geom_violin(aes(fill = ident), scale = "width") +
+  geom_boxplot(
+    width = 0.2,
+    color = "black",
+    alpha = 0,
+    outlier.shape = NA
+  ) +
+  theme_classic() +
+  ggtitle("proliferation") +
+  theme(plot.title = element_text(size = 15, face = "bold")) +
+  scale_fill_manual(values = c(
+    "#6B9973",
+    "#A4CE05",
+    "#EDCF53",
+    "#F78E93",
+    "#CE3B42",
+    "#8A0100"
+  )) +
+  ylim(-0.01, 0.95) +
+  xlab("") +
+  ylab("")
+
+# - - - - - - - - - - - - - - - - - - 
+#### Analysis of mock microglia ####
+# - - - - - - - - - - - - - - - - - - 
+
+microglia_mock <- subset(wt_cerebrum_microglia, Treatment == "PBS")
+
+#Proportion of mock cells in each cluster by timepoint
+#Fig. S7 A
+table(microglia_mock$Timepoint, microglia_mock$custom_clusters) %>%
+  as.data.frame() %>%
+  dplyr::group_by(Var1) %>%
+  dplyr::mutate(freq_props = Freq /
+                  sum(Freq)) %>%
+  ggplot(aes(x = Var1, y = freq_props, fill = Var2)) +
+  geom_bar(
+    stat = "identity",
+    position = "stack",
+    width = 0.6
+  ) +
+  theme_classic() +
+  theme(
+    axis.text.x = element_text(size = 22),
+    axis.text.y = element_text(size = 22),
+    axis.title = element_text(size = 22),
+    plot.title = element_text(size = 22)
+  ) +
+  scale_fill_manual(values = c(
+    "#A4CE05",
+    "#E7A515",
+    "#EDCF53",
+    "#F78E93",
+    "#CE3B42",
+    "#8A0100"
+  )) +
+  xlab("") +
+  ggtitle("") +
+  ylab("Proportion of cells")
+
+#Pathways upergulated in each mock pathway compared to all other pathways
+all_clust_markers <- FindAllMarkers(
+  wt_cerebrum_microglia,
+  group.by = "custom_clusters",
+  test.use = "MAST",
+  only.pos = TRUE
+)
+
+all_clust_markers_sig <- dplyr::filter(all_clust_markers, p_val_adj < 0.01 &
+                                    avg_log2FC > 1)
+
+# Get upregulated pathways in all clusters
+all_clust_path_list <- list()
+
+#Set url for gprofiler2 for reproducibility
+gprofiler2::set_base_url('https://biit.cs.ut.ee/gprofiler/')
+
+for (i in 1:length(unique(all_clust_markers_sig$cluster))) {
+  print(paste("cluster", unique(all_clust_markers_sig$cluster)[i]))
+  cur_cluster <- all_clust_markers_sig[all_clust_markers_sig$cluster == unique(all_clust_markers_sig$cluster)[i], ]
+  cur_cluster_paths <- gprofiler2::gost(
+    query = rownames(cur_cluster),
+    organism = "mmusculus",
+    evcodes = TRUE,
+    sources = c("GO:BP", "KEGG", "GO:CC", "GO:MP")
+  )
+  all_clust_path_list[[length(all_clust_path_list) + 1]] <- cur_cluster_paths$result
+}
+
+names(all_clust_path_list) <- paste("cluster", unique(all_clust_markers_sig$cluster), sep = "_")
+
+# Look at mock clusters
+clust0_paths <- all_clust_path_list$cluster_0[c("p_value", "term_name")] %>% dplyr::mutate(cluster = "0")
+clust1_paths <- all_clust_path_list$cluster_1[c("p_value", "term_name")] %>% dplyr::mutate(cluster = "1")
+clust2_paths <- all_clust_path_list$cluster_2[c("p_value", "term_name")] %>% dplyr::mutate(cluster = "2")
+
+mock_cluster_paths <- rbind(clust0_paths, clust1_paths, clust2_paths)
+mock_cluster_paths$term_name <- factor(mock_cluster_paths$term_name, levels = rev(unique(mock_cluster_paths$term_name)))
+
+#Fig. S7B - Barplot of upregulated pathways in mock clusters
+mock_cluster_paths %>%
+  dplyr::group_by(cluster) %>%
+  dplyr::slice_head(n = 7) %>%
+  mutate(
+    reord = as.numeric(p_value) + as.numeric(cluster),
+    term_name = fct_reorder(term_name, reord, .desc = F)
+  ) %>%
+  ggplot(aes(
+    x = -log10(p_value),
+    y = reorder(term_name, (reord)),
+    fill = cluster
+  )) +
+  geom_col(position = "dodge") +
+  theme_classic() +
+  scale_fill_manual(values = c("#6B9973", "#A4CE05", "#EDCF53")) +
+  ylab("") +
+  geom_vline(xintercept = -log10(0.05), linetype = "dashed")
+
+# - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+#### Supplementary dotplots / violin plots of gene sets ####
+# - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+#Quick look at Tgfb1, a homeostasis marker in microglia
+#Fig. S7 C
+FeaturePlot(wt_cerebrum_microglia, features = 'Tgfb1', reduction = "micro.umap")
+
+#homeostasis violin and dot plots
+wt_cerebrum_microglia <- AddModuleScore_UCell(
+  wt_cerebrum_microglia,
+  features = list("homeostasis" = c(
+    "Olfml3", "Fcrls", "Tmem119", "Gpr34", "Mef2c"
+  )),
+  maxRank = 1200,
+  name = NULL
+)
+
+homestasis_dat <- VlnPlot(
+  object = wt_cerebrum_microglia,
+  features = "homeostasis",
+  group.by = "custom_clusters",
+  pt.size = 0
+)$data
+
+#Fig. S7 D - homeostasis violin plot
+ggplot(homestasis_dat, aes(x = ident, y = homeostasis)) +
+  geom_violin(aes(fill = ident), scale = "width") +
+  geom_boxplot(
+    width = 0.2,
+    color = "black",
+    alpha = 0,
+    outlier.shape = NA
+  ) +
+  theme_classic() +
+  ggtitle("homeostasis") +
+  theme(plot.title = element_text(size = 15, face = "bold")) +
+  scale_fill_manual(values = c(
+    "#6B9973",
+    "#A4CE05",
+    "#EDCF53",
+    "#F78E93",
+    "#CE3B42",
+    "#8A0100"
+  )) +
+  ylim(-0.01, 0.95) +
+  xlab("") +
+  ylab("")
+
+#Dotplot of homeostasis genes
+homeo_markers <- DotPlot(
+  wt_cerebrum_microglia,
+  features = c("Olfml3", "Fcrls", "Tmem119", "Gpr34", "Mef2c"),
+  group.by = "seurat_clusters",
+  scale = FALSE
+)$data
+
+#Fig. S7 E
+ggplot(homeo_markers, aes(x = id,y = features.plot,
+    fill = avg.exp.scaled, size = pct.exp)) +
+  geom_point(pch = 21) +
+  theme_classic() +
+  scale_fill_gradientn(
+    colours = c("white", "#FFD991", "#FF7530", "#FF4024"),
+    values = c(0, 0.3, 0.6, 1)) +
+  ggtitle("Homeostatic genes")
+
+#surveillance violin and dot plots
+
+surveillance <- c("Hexb", "Olfml3", "P2ry12",
+  "Siglech", "Sparc", "Tgfbr1", "Tmem119")
+
+wt_cerebrum_microglia <- AddModuleScore_UCell(
+  wt_cerebrum_microglia,
+  features = list("surveillance" = surveillance),
+  maxRank = 1200,
+  name = NULL
+)
+
+surv_vln_dat <- VlnPlot(
+  object = wt_cerebrum_microglia,
+  features = "surveillance",
+  group.by = "custom_clusters",
+  pt.size = 0
+)$data
+
+#Fig. S7 F - violon plot of surveillance gene set
+ggplot(surv_vln_dat, aes(x = ident, y = surveillance)) +
+  geom_violin(aes(fill = ident), scale = "width") +
+  geom_boxplot(
+    width = 0.2,
+    color = "black",
+    alpha = 0,
+    outlier.shape = NA
+  ) +
+  theme_classic() +
+  ggtitle("surveillance") +
+  theme(plot.title = element_text(size = 15, face = "bold")) +
+  scale_fill_manual(values = c(
+    "#6B9973",
+    "#A4CE05",
+    "#EDCF53",
+    "#F78E93",
+    "#CE3B42",
+    "#8A0100"
+  )) +
+  ylim(-0.01, 0.95) +
+  xlab("") +
+  ylab("")
+
+#Fig. S7 G - dot plots of surveillance gene set
+DotPlot(
+  wt_cerebrum_microglia,
+  features = surveillance,
+  group.by = "custom_clusters",
+  scale = FALSE
+)$data %>%
+  ggplot(aes(
+    x = id,
+    y = features.plot,
+    size = pct.exp,
+    fill = avg.exp.scaled
+  )) +
+  geom_point(pch = 21) +
+  theme_classic() +
+  scale_fill_gradientn(
+    colours = c("white", "#FFD991", "#FF7530", "#FF4024"),
+    values = c(0, 0.3, 0.6, 1)
+  ) +
+  ggtitle("Surveillance genes")
+
+#Fig. S7 H - phagocytosis dot plot
+DotPlot(
+  wt_cerebrum_microglia,
+  features = phagocytosis,
+  group.by = "custom_clusters",
+  scale = FALSE
+)$data %>%
+  ggplot(aes(
+    x = id,
+    y = features.plot,
+    size = pct.exp,
+    fill = avg.exp.scaled
+  )) +
+  geom_point(pch = 21) +
+  theme_classic() +
+  scale_fill_gradientn(
+    colours = c("white", "#FFD991", "#FF7530", "#FF4024"),
+    values = c(0, 0.3, 0.6, 1)
+  ) +
+  ggtitle("phagocytosis genes")
+
+#Fig S7 I - IAM dotplot
+# LPS inflammatory markers
+lps_markers <- c("Ms4a6c",  "Msr1", "Igsf6", "Ms4a6b",
+                 "Ms4a6d", "Srgn", "Ccl12", "Slfn2",
+                 "D17H6S56E-5","Gpr84","Saa3","Ctsc",
+                 "Pilra", "Ifi204", "Nfkbia","mt-Rnr1",
+                 "Ifitm3","Rps2", "AW112010","C3ar1",
+                 "Cpd","Cd52")
+
+lps_dot <- DotPlot(
+  wt_cerebrum_microglia,
+  features = lps_markers,
+  group.by = "custom_clusters",
+  scale = FALSE
+)$data
+
+ggplot(
+  lps_dot,
+  aes(
+    x = id,
+    y = features.plot,
+    fill = avg.exp.scaled,
+    size = pct.exp
+  )
+) +
+  geom_point(pch = 21) +
+  theme_classic() +
+  scale_fill_gradientn(
+    colours = c("white", "#FFD991", "#FF7530", "#FF4024"),
+    values = c(0, 0.3, 0.6, 1)
+  ) +
+  ggtitle("IAM (inflammatory markers)")
+
+#Fig. S7 J - vam gene dotplot
+top_vam_genes <- head(vam_genes, n = 12)
+
+vam_dot <- DotPlot(
+  wt_cerebrum_microglia,
+  features = top_vam_genes,
+  group.by = "custom_clusters",
+  scale = FALSE
+)$data
+
+ggplot(
+  vam_dot,
+  aes(
+    x = id,
+    y = features.plot,
+    fill = avg.exp.scaled,
+    size = pct.exp
+  )
+) +
+  geom_point(pch = 21) +
+  theme_classic() +
+  scale_fill_gradientn(
+    colours = c("white", "#FFD991", "#FF7530", "#FF4024"),
+    values = c(0, 0.3, 0.6, 1)
+  ) +
+  ggtitle("VAM Markers")
+
+#Fig. S7 K - cytokine production dotplot
+DotPlot(
+  wt_cerebrum_microglia,
+  features = cyto_production,
+  group.by = "custom_clusters",
+  scale = FALSE
+)$data %>%
+  ggplot(aes(
+    x = id,
+    y = features.plot,
+    size = pct.exp,
+    fill = avg.exp.scaled
+  )) +
+  geom_point(pch = 21) +
+  theme_classic() +
+  scale_fill_gradientn(
+    colours = c("white", "#FFD991", "#FF7530", "#FF4024"),
+    values = c(0, 0.3, 0.6, 1)
+  ) +
+  ggtitle("cytokine production genes")
+
+#Fig. S7 L - antigen presentation
+DotPlot(
+  wt_cerebrum_microglia,
+  features = antigen_pres,
+  group.by = "custom_clusters",
+  scale = FALSE
+)$data %>%
+  ggplot(aes(
+    x = id,
+    y = features.plot,
+    size = pct.exp,
+    fill = avg.exp.scaled
+  )) +
+  geom_point(pch = 21) +
+  theme_classic() +
+  scale_fill_gradientn(
+    colours = c("white", "#FFD991", "#FF7530", "#FF4024"),
+    values = c(0, 0.3, 0.6, 1)
+  ) +
+  ggtitle("Antigen presentation genes")
+
+#Fig. S7 M - proliferation gene dot plot
+DotPlot(
+  wt_cerebrum_microglia,
+  features = proliferation,
+  group.by = "custom_clusters",
+  scale = FALSE
+)$data %>%
+  ggplot(aes(
+    x = id,
+    y = features.plot,
+    size = pct.exp,
+    fill = avg.exp.scaled
+  )) +
+  geom_point(pch = 21) +
+  theme_classic() +
+  scale_fill_gradientn(
+    colours = c("white", "#FFD991", "#FF7530", "#FF4024"),
+    values = c(0, 0.3, 0.6, 1)
+  ) +
+  ggtitle("Proliferation genes")
 
 
 

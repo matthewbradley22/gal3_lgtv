@@ -4,6 +4,10 @@ library(UCell)
 library(ggplot2)
 library(rstatix)
 library(gprofiler2)
+library(celldex)
+library(SingleR)
+library(monocle3)
+library(SeuratWrappers)
 source('./langatFunctions.R')
 
 #Load data
@@ -18,6 +22,9 @@ macrophages_wt_infected <- prepSeuratObj(macrophages_wt_infected)
 ElbowPlot(macrophages_wt_infected, ndims = 40)
 macrophages_wt_infected <- prepUmapSeuratObj(macrophages_wt_infected, nDims = 20, reductionName = 'wt.infected.mac.umap',
                                              resolution_value = 0.8)
+
+#Load colors for future plots
+newCols <-  c(brewer.pal(12, 'Paired'), '#99FFE6', '#CE99FF', '#18662E','#737272',  '#FF8AEF')
 
 #Fig 7A
 DimPlot(macrophages_wt_infected, reduction = 'wt.infected.mac.umap', label = FALSE, group.by = 'Timepoint',
@@ -268,5 +275,157 @@ ggplot(day_5_up_paths_head_kegg, aes(x = -log10(p_value), y = term_name, fill = 
   xlab('-log10 p-value')+
   ggtitle('Day 5 paths')
 
+# - - - - - - - - - - - - - - - - - - - - - - - 
+#### Further subclustering of macrophages ####
+# - - - - - - - - - - - - - - - - - - - - - - - 
 
+#Get reference dataset of mouse immune cells
+mouse_immune_celldex <- fetchReference("immgen", "2024-02-26")
+
+#Convert macrophage data to single cell experiment object
+#and run SingleR to predict cell labels
+macrophages_wt_infected_sce <- as.SingleCellExperiment(macrophages_wt_infected)
+
+pred.macro <- SingleR(test = macrophages_wt_infected_sce, ref = mouse_immune_celldex,
+                      labels = mouse_immune_celldex$label.main)
+
+#Add labels back to seurat object and plot
+macrophages_wt_infected$singleR_labels = pred.macro$pruned.labels
+
+#Fig. 8C - new cell annotation UMAP
+DimPlot(macrophages_wt_infected, reduction = 'wt.infected.mac.umap', label.size = 8, group.by = 'singleR_labels',
+        cols = newCols)+
+  ggtitle('')+
+  xlab('UMAP 1')+
+  ylab('UMAP 2')+
+  theme(legend.text=element_text(size=16),
+        plot.title = element_text(size = 22))
+
+#Fig. 8D - heatmap of confidence score of new cell assignments
+plotScoreHeatmap(pred.macro, 
+                 clusters = macrophages_wt_infected$seurat_clusters,
+                 order.by = 'clusters',
+                 show.labels = FALSE,
+                 cluster_rows = FALSE,
+                 annotation_col = data.frame(Clusters = macrophages_wt_infected$seurat_clusters),
+                 annotation_colors = list(Clusters = c('0' = newCols[[1]], '1' = newCols[[2]], '2' = newCols[[3]], 
+                                                       '3' = newCols[[4]], '4' = newCols[[5]], '5' = newCols[[6]],
+                                                       '6' = newCols[[7]], '7' = newCols[[8]], '8' = newCols[[9]],
+                                                       '9' = newCols[[10]], '10' = newCols[[11]])))
+
+#Fig. 8E - UMAP of macrophage clusters
+DimPlot(macrophages_wt_infected, reduction = 'wt.infected.mac.umap', label = FALSE, label.size = 8, cols = newCols)
+
+#Fig. 8F - Bar plot showing each macrophage cluster by timepoint proportion
+macrophages_wt_infected[[]] %>% dplyr::group_by(Timepoint, seurat_clusters) %>% 
+  dplyr::summarise(total_cells = n()) %>%
+  dplyr::group_by(seurat_clusters) %>% 
+  mutate(prop = total_cells/sum(total_cells)) %>% 
+  ggplot(aes(x = seurat_clusters, y = prop, fill = Timepoint))+
+  geom_bar(stat = 'identity', position = 'stack')+
+  theme_classic()+
+  scale_fill_manual(values = c("#292270","#166DF0", "#6DC3F8"))+
+  ylab('Proportion')+
+  xlab('')+
+  theme(text = element_text(size = 18))
+
+#Fig. 8G - select cluster markers
+macro_gene_list <- c('Nos2', 'Arhgap24', 'Fbxl5',  'H2-Ab1', 'H2-Eb1', 'Vcan', 'Lyz2', 'Flt3', 'Cacnb3',
+                     'Adgre4', 'Sall1', 'Mrc1', 'C1qa', 'Lgals3', 'Adgre1')
+
+DotPlot(macrophages_wt_infected, macro_gene_list, scale = FALSE)$data  %>% 
+  dplyr::mutate(cluster = factor(id, levels = seq(10,0))) %>% 
+  ggplot(aes(x = features.plot, y = cluster, size = pct.exp, fill = avg.exp.scaled))+
+  geom_point(pch = 21)+
+  theme_classic()+
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        text = element_text(size = 18))+
+  scale_fill_gradientn(colours = c('white', '#FFD991', '#FF7530', '#FF4024'), 
+                       values = c(0, 0.3, 0.6, 1))+
+  scale_size(range = c(0, 7))+
+  ylab('Cluster')+
+  xlab('')
+
+#Fig. 8H - Perivascular macrophage markers dot plot
+
+perivascular_gene_list <- c('Lyve1', 'Mrc1', 'Pf4', 'Cd163')
+
+#Add infected macrophage cluster labels to all macrophage data,
+#so mock can be included in plot
+
+wt_cerebrum_macrophages <-  subset(ParseSeuratObj_int, Treatment %in% c('PBS', 'rLGTV') & Organ == 'Cerebrum' & 
+                                     Genotype == 'WT' & manualAnnotation == 'Macrophage/Monocytes')
+
+custom_clusters_inf <- macrophages_wt_infected[[]][c('seurat_clusters')] %>% rownames_to_column(var = 'cell_label')
+colnames(custom_clusters_inf)[[2]] = 'custom_clusters'
+
+wt_cerebrum_macrophages_meta <- wt_cerebrum_macrophages[[]] %>% rownames_to_column(var = 'cell_label') %>% 
+  dplyr::left_join(custom_clusters_inf, by = 'cell_label') %>% 
+  dplyr::mutate(custom_clusters = as.character(custom_clusters)) %>% 
+  dplyr::mutate(custom_clusters = ifelse(Treatment == 'PBS', yes = 'mock', no = custom_clusters)) %>% 
+  dplyr::mutate(custom_clusters = factor(custom_clusters, levels = c('0', '1', '2', '3', '4', '5', '6', '7', '8',
+                                                                     '9', '10', 'mock')))
+wt_cerebrum_macrophages[[]] <- wt_cerebrum_macrophages_meta
+
+DotPlot(wt_cerebrum_macrophages, c(perivascular_gene_list, 'Adgre1'), scale = FALSE, group.by = 'custom_clusters')$data  %>% 
+  dplyr::mutate(cluster = c(factor(id, levels = rev(c('0', '1', '2', '3', '4', '5', '6', '7', '8',
+                                                      '9', '10', 'mock'))))) %>% 
+  ggplot(aes(x = features.plot, y = cluster, size = pct.exp, fill = avg.exp.scaled))+
+  geom_point(pch = 21)+
+  theme_classic()+
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        text = element_text(size = 18))+
+  scale_fill_gradientn(colours = c('white', '#FFD991', '#FF7530', '#FF4024'), 
+                       values = c(0, 0.3, 0.6, 1))+
+  scale_size(range = c(0, 7))+
+  ylab('Cluster')+
+  xlab('')
+
+# - - - - - - - - - - - - - - - - - - - - - - 
+#### Trajectory analysis of macrophages ####
+# - - - - - - - - - - - - - - - - - - - - - - 
+
+macrophages_wt_infected_m <- as.cell_data_set(macrophages_wt_infected)
+macrophages_wt_infected_m <- reduce_dimension(macrophages_wt_infected_m)
+macrophages_wt_infected_m <- cluster_cells(macrophages_wt_infected_m)
+macrophages_wt_infected_m <- learn_graph(macrophages_wt_infected_m, 
+                                         learn_graph_control = list(minimal_branch_len=5))
+
+plot_cells(macrophages_wt_infected_m, label_cell_groups = FALSE,  
+           color_cells_by = "Timepoint")
+
+# a helper function to identify the root principal points:
+get_earliest_principal_node <- function(cds, seurat_clusters = 2){
+  cell_ids <- which(colData(cds)[, "seurat_clusters"] == seurat_clusters)
+  
+  closest_vertex <-
+    cds@principal_graph_aux[["UMAP"]]$pr_graph_cell_proj_closest_vertex
+  closest_vertex <- as.matrix(closest_vertex[colnames(cds), ])
+  root_pr_nodes <-
+    igraph::V(principal_graph(cds)[["UMAP"]])$name[as.numeric(names
+                                                              (which.max(table(closest_vertex[cell_ids,]))))]
+  
+  root_pr_nodes
+}
+
+macrophages_wt_infected_m <- order_cells(macrophages_wt_infected_m, 
+                                         root_pr_nodes=get_earliest_principal_node(macrophages_wt_infected_m))
+
+#Plot on same UMAP coordinates as previous UMAPs
+macrophages_wt_infected_m@int_colData@listData$reducedDims$UMAP <- macrophages_wt_infected@reductions$wt.infected.mac.umap@cell.embeddings
+
+trajectory_plot <- plot_cells(macrophages_wt_infected_m,
+                              color_cells_by = "seurat_clusters",
+                              label_cell_groups=FALSE,
+                              label_leaves=TRUE,
+                              label_branch_points=FALSE,
+                              graph_label_size=5,
+                              cell_size = 0.6)+
+  scale_color_manual(values = newCols)+
+  theme(axis.ticks = element_blank(),
+        axis.text = element_blank())+
+  guides(color=guide_legend(override.aes=list(size=8)))
+
+trajectory_plot$layers[[1]]$aes_params$colour <- 'transparent'
+trajectory_plot
 
